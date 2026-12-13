@@ -44,7 +44,8 @@ function setAtPath(document, path, value) {
   const [head, ...rest] = path;
   const pairs = isObject(document) ? document.entries().filter(([key]) => !equal(key, head)) : [];
   const child = isObject(document) ? document.get(head) : undefined;
-  pairs.push([head, setAtPath(child, rest, value)]);
+  const next = rest.length === 0 ? value : setAtPath(child, rest, value);
+  pairs.push([head, next]);
   return objectOf(pairs);
 }
 

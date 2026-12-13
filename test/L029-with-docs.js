@@ -20,6 +20,14 @@ test('several input modifiers apply in order', () => {
   assert.deepEqual(value(modules, 'data.test.p = x'), { x: { bar: 'y', baz: 1 } });
 });
 
+test('an input path merge keeps sibling values', () => {
+  const modules = ['package test\np := y if { y := input with input.a.b as 1 }'];
+  assert.deepEqual(
+    value(modules, 'data.test.p = x', { input: '{"a":{"d":3},"e":4}' }),
+    { x: { a: { b: 1, d: 3 }, e: 4 } },
+  );
+});
+
 test('data is replaced at a document path', () => {
   const modules = [
     'package ex\nvalue := {"old": 1}',
