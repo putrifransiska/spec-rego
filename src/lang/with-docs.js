@@ -1,10 +1,11 @@
 // L029-with-docs: `with input as …` and `with data.… as …`: replaced documents, several modifiers, the merge error.
 
+import { treeNodeAt } from '../compiler/modules.js';
 import { catalogueEntry } from '../core/catalogue.js';
 import { CODES, regoError } from '../core/errors.js';
 import { evalLiteral, evaluate, intercept } from '../core/eval.js';
 import { defineNode } from '../core/registry.js';
-import { equal } from '../core/value.js';
+import { equal, isString } from '../core/value.js';
 import { evalDataRef, groundPath, makeInputOverride } from './with-docs/overrides.js';
 
 function hasFunction(tree, name) {
@@ -13,6 +14,16 @@ function hasFunction(tree, name) {
     if (hasFunction(node, name)) return true;
   }
   return false;
+}
+
+function functionAt(tree, ref) {
+  if (ref?.kind !== 'Ref' || ref.head?.kind !== 'Var' || ref.head.name !== 'data') return false;
+  const path = [];
+  for (const part of ref.path) {
+    if (part.kind !== 'Scalar' || !isString(part.value)) return false;
+    path.push(part.value);
+  }
+  return treeNodeAt(tree, path)?.rules?.kind === 'function';
 }
 
 function partialVirtual(tree, path) {
@@ -29,6 +40,7 @@ function partialVirtual(tree, path) {
 function modifierOf(modifier, env) {
   const name = modifier.target.head?.name;
   if (name === 'input' || name === 'data') {
+    if (functionAt(env.ctx.program.tree, modifier.target)) return null;
     const path = groundPath(modifier.target.path);
     if (name === 'data' && partialVirtual(env.ctx.program.tree, path)) {
       throw regoError(CODES.compile, 'with keyword cannot partially replace virtual document(s)');
@@ -80,7 +92,7 @@ function* applyModifiers(literal, modifiers, index, env, pairs) {
   }
 }
 
-function* evalWith(literal, env) {
+export function* evalWith(literal, env) {
   yield* applyModifiers(literal, literal.with, 0, env, []);
 }
 
