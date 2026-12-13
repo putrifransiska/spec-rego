@@ -71,9 +71,23 @@ test('function replacements reach indirect calls and nest', () => {
 
 test('a replacement function does not call another mock', () => {
   const modules = [
-    'package test\nf(_) := plus(1, 1)\ng(_) := 9\np if { q with count as f with plus as g }\nq if { count([1]) == 2 }',
+    'package test\nf(_) := plus(1, 1)\ng(_, _) := 9\np if { q with count as f with plus as g }\nq if { count([1]) == 2 }',
   ];
   assert.deepEqual(value(modules, 'data.test.p = x'), { x: true });
+});
+
+test('a function replacement has the target arity', () => {
+  const target = ['package test\nf(_) := 1\ng(_, _) := 2\np := y if { y := f(1) with f as g }'];
+  assert.throws(() => run(target, 'data.test.p = x'), {
+    code: 'rego_type_error',
+    message: 'data.test.f: arity mismatch',
+  });
+
+  const builtin = ['package test\nf(_, _) := 1\np := y if { y := count([1]) with count as f }'];
+  assert.throws(() => run(builtin, 'data.test.p = x'), {
+    code: 'rego_type_error',
+    message: 'count: arity mismatch',
+  });
 });
 
 test('function references outside a replacement still fail to compile', () => {

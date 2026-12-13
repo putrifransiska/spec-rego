@@ -3,6 +3,7 @@
 import { treeNodeAt } from '../compiler/modules.js';
 import { catalogueEntry } from '../core/catalogue.js';
 import { onStageError } from '../core/compile.js';
+import { CODES, regoError } from '../core/errors.js';
 import { evaluate, intercept, match } from '../core/eval.js';
 import { defineHook, hookOf } from '../core/registry.js';
 import { isString } from '../core/value.js';
@@ -43,7 +44,7 @@ function targetOf(modifier, tree) {
   }
   const path = scalarPath(modifier.target);
   if (path === null || functionAt(tree, path) === null) return null;
-  return { kind: 'function', path, key: `function:${path.join('.')}` };
+  return { kind: 'function', path, name: `data.${path.join('.')}`, key: `function:${path.join('.')}` };
 }
 
 function replacementOf(term, tree) {
@@ -58,6 +59,21 @@ function replacementOf(term, tree) {
   if (path === null) return null;
   const rules = functionAt(tree, path);
   return rules === null ? null : { kind: 'function', path, rules };
+}
+
+function functionArity(rules) {
+  return rules.rules[0]?.args?.length ?? rules.default?.args?.length ?? 0;
+}
+
+function targetArity(target, tree) {
+  if (target.kind === 'builtin') return catalogueEntry(target.name)?.arity ?? null;
+  return functionArity(functionAt(tree, target.path));
+}
+
+function replacementArity(replacement) {
+  if (replacement.kind === 'builtin') return catalogueEntry(replacement.name)?.arity ?? null;
+  if (replacement.kind === 'function') return functionArity(replacement.rules);
+  return null;
 }
 
 function withFunction(target, value, ctx) {
@@ -147,6 +163,11 @@ function* applyFunctionModifiers(modifiers, env, index = 0, overrides = env.ctx.
   const modifier = modifiers[index];
   const target = targetOf(modifier, env.ctx.program.tree);
   const replacement = hookOf('with-function')(target, modifier.value, env.ctx);
+  const targetArityValue = targetArity(target, env.ctx.program.tree);
+  const replacementArityValue = replacementArity(replacement);
+  if (targetArityValue !== null && replacementArityValue !== null && targetArityValue !== replacementArityValue) {
+    throw regoError(CODES.type, `${target.name}: arity mismatch`);
+  }
   if (replacement.kind === 'value') {
     for (const [value, next] of evaluate(modifier.value, env)) {
       yield* applyFunctionModifiers(modifiers, next, index + 1, [...overrides, { ...target, replacement, value }]);
